@@ -1,19 +1,12 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 # Feed production per sector:
-# crop production areas multiplied by the crop-specific attributes, for each livestock sector
-
-# lookup for matching diets, feeds, and yields; land-use factors
-current_diet_feed_data <- read_xlsx(file.path(filePath1, "Current_feed_data.xlsx"))
-saveRDS(current_diet_feed_data, file = file.path(filePath2, "current_diet_feed_data.rds"))
+# crop production areas multiplied by the crop-specific attributes, for each sector
 
 # type (1) land-area data
 LU_by_sect <- readRDS(file = file.path(filePath2, "LU_by_sect.rds"))
@@ -26,9 +19,6 @@ feed_data <- readRDS(file = file.path(filePath2, "feed_data.rds"))
 
 # yield data
 yields_dm <- readRDS(file = file.path(filePath2, "yields_dm.rds"))
-
-# total feed production in Finland
-prod_totals <- read_xlsx(file.path(filePath1, "Feed_production_FI.xlsx"))
 
 # calculating harvest (production) levels for all crops, across sectors and regions
 feed_production_by_sect <- LU_by_sect %>%

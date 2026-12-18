@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #
@@ -90,9 +87,9 @@ cult_diet_groups <- list(
 )
 saveRDS(cult_diet_groups, file = file.path(filePath2, "cult_diet_groups.rds"))
 
-# renaming and grouping the ELY-centre identifiers, for consistency 
-ely_regions <- list(
-	"Koko maa" = "Koko maa",
+# renaming and grouping the region identifiers to combine data from the ELY-centre regions
+fi_regions <- list(
+	"Koko maa" = "Finland",
 	"Uudenmaan ELY-keskus" = "Uusimaa",
 	"Varsinais-Suomen ELY-keskus" = "Varsinais-Suomi",
 	"Satakunnan ELY-keskus" = "Satakunta",
@@ -109,4 +106,4 @@ ely_regions <- list(
 	"Kainuun ELY-keskus" = "Kainuu",
 	"Lapin ELY-keskus" = "Lappi",
 	"Ahvenanmaan valtionvirasto" = "Ahvenanmaa")
-saveRDS(ely_regions, file = file.path(filePath2, "ely_regions.rds"))
+saveRDS(fi_regions, file = file.path(filePath2, "fi_regions.rds"))

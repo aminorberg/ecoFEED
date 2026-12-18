@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -12,10 +9,6 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 # the quantity of protein and calories (in ASF) produced per animal
 # calculated by multiplying the sector sum production levels
 # with the no. of animals, for each sector
-
-# note that with dairy, only the no. of dairy cows is used,
-# and with beef, only the no. of suckler cows is used
-# (others are already factored into the sector sum)
 
 # per ha values are calculated using type (2) land-area, 
 # i.e. productive land, excl. fallows
@@ -25,48 +18,28 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 food_prod_per_animal_per_year <- 
 	readRDS(file = file.path(filePath2, "food_prod_per_animal_per_year.rds"))
 
-food_prod_per_herd_per_year <- food_prod_per_animal_per_year %>%
-	group_by(region, sector) %>%
-	summarise(
-		dm_prod_kg_per_herd = sum(dm_prod_kg_per_herd_animal, na.rm = TRUE)
-	)
+food_prod_per_animal_per_year_all_values <- 
+	readRDS(file = file.path(filePath2, "food_prod_per_animal_per_year_all_values.rds"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-dairy_animal_no <- read_xlsx(file.path(filePath1, "01lypsy/animals01.xlsx"))
-colnames(dairy_animal_no) <- c("region", "no_of_animals")
-dairy_animal_no$sector <- "dairy"
+animal_nos <- read_excel(master_file_path, sheet = "2_3_Animals_numbers") %>%
+	rename(
+		region 		= "Region",
+    	dairy       = contains("Dairy"),
+    	beef 		= contains("Beef"),
+    	pork        = contains("Pork"),
+    	poultry     = contains("Broilers"),
+    	eggs        = contains("Eggs"),
+    	sheep       = contains("Sheep")
+	) %>%
+	pivot_longer(
+    	cols = c(dairy, beef, pork, poultry, eggs, sheep),
+    	names_to = "sector",
+    	values_to = "no_of_animals"
+    )
 
-suckler_cow_nos <- read_xlsx(file.path(filePath1, "02lihanauta/animals02.2.1.xlsx"))
-colnames(suckler_cow_nos)  <- c("region", "no_of_animals")
-suckler_cow_nos$sector <- "beef"
-
-pork_animal_no <- read_xlsx(file.path(filePath1, "05lihasika/animals05.xlsx"))
-colnames(pork_animal_no) <- c("region", "no_of_animals")
-pork_animal_no$sector <- "pork"
-
-poultry_animal_no <- read_xlsx(file.path(filePath1, "08siipikarjanliha/animals08.xlsx"))
-colnames(poultry_animal_no) <- c("region", "no_of_animals")
-poultry_animal_no$sector <- "poultry"
-
-sheep_animal_no <- read_xlsx(file.path(filePath1, "10lammas/animals10.xlsx"))
-colnames(sheep_animal_no) <- c("region", "no_of_animals")
-sheep_animal_no$sector <- "sheep"
-
-eggs_animal_no <- read_xlsx(file.path(filePath1, "07kananmuna/animals07.xlsx"))
-colnames(eggs_animal_no) <- c("region", "no_of_animals")
-eggs_animal_no$sector <- "eggs"
-
-animal_nos <- bind_rows(dairy_animal_no,
-						suckler_cow_nos,
-						pork_animal_no, 
-						poultry_animal_no, 
-						sheep_animal_no, 
-						eggs_animal_no)
-
-animal_production <- readRDS(file = file.path(filePath2, "animal_production.rds"))
-
-animal_production_mod <- animal_production %>%
+animal_production <- readRDS(file = file.path(filePath2, "animal_production.rds")) %>%
 	mutate(
     	sector = case_when(
       		animal == "heifers_from_dairy" ~ "dairy",
@@ -75,8 +48,11 @@ animal_production_mod <- animal_production %>%
     	)
   	)
 
-animal_nos_all <- animal_nos %>% 
-	left_join(animal_production_mod[, c("region", "sector", "animal", "Share")], by = c("region", "sector")) %>%
+animal_shares <- readRDS(file = file.path(filePath2, "animal_shares.rds"))
+
+animal_nos <- animal_production[, c("sector", "animal")] %>% 
+	left_join(animal_nos, by = c("sector")) %>%
+	left_join(animal_shares, by = c("region", "animal")) %>%
 	mutate(
 		no_of_real_animals = no_of_animals * Share
 	) %>% 
@@ -86,28 +62,18 @@ animal_nos_all <- animal_nos %>%
       		animal == "bulls_from_dairy" ~ "beef",
       	TRUE ~ as.character(sector)
     	)
-  	)
-saveRDS(animal_nos_all, file = file.path(filePath2, "animal_nos_all.rds"))
+  	) %>% select(-Animal)
 
-animal_nos_real_ani <- animal_nos_all %>%
-	filter(animal %in% c("dairy_cow", 
-						 "heifers_from_dairy", 
-						 "bulls_from_dairy", 
-						 "beef_suckler_cows", 
-						 "pork", 
-						 "poultry", 
-						 "sheep", 
-						 "eggs"))
+saveRDS(animal_nos, file = file.path(filePath2, "animal_nos.rds"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-	
-food_prod <- animal_nos_real_ani %>%
-	left_join(food_prod_per_animal_per_year, by = c("region", "sector", "animal")) %>%
+
+food_prod <- animal_nos %>%
+	left_join(food_prod_per_animal_per_year_all_values, by = c("sector", "animal")) %>%
 	mutate(
 		food_prod_kg_dm_per_region = 
 			dm_prod_kg_per_animal * no_of_real_animals
 	) 
-
 saveRDS(food_prod, file = file.path(filePath2, "food_prod_all_sectors.rds"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -120,11 +86,13 @@ cult_LU_by_sect_sums <- cult_LU_by_sect %>%
 	)
 
 food_prod <- food_prod %>%
-	group_by(sector, region) %>%
+	mutate(product = na_if(product, "NA")) %>%
+  	drop_na(product) %>%
+  	group_by(sector, region, product) %>%
 	summarise(
-		no_of_real_animals = sum(no_of_real_animals),
-		food_prod_kg_dm_per_region = sum(food_prod_kg_dm_per_region)
-	)
+		no_of_real_animals = sum(no_of_real_animals, na.rm = TRUE),
+		food_prod_kg_dm_per_region = sum(food_prod_kg_dm_per_region, na.rm = TRUE)
+	)  %>% data.frame()
 
 food_production <- food_prod %>%
 	left_join(cult_LU_by_sect_sums, by = c("sector", "region")) %>%

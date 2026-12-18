@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -28,13 +25,16 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 # land-use by sector in Finland, for different ag sectors, different cultivated products
-LU_by_sector <- read_xlsx(file.path(filePath1, "Land_use_by_sector.xlsx"))
+
+LU_by_sector <- read_excel(master_file_path, sheet = "1_2_Land_use_crop_areas")
 
 # (FI-EN) dictionary for the land-use sectors, for grouping to plant prod, beef, dairy, etc.
 sectors <- readRDS(file = file.path(filePath2, "sectors.rds"))
 sectors_lookup <- tibble::enframe(sectors, name = "sector", value = "Tuotantohaara_fi") %>%
 	unnest(Tuotantohaara_fi)
 
+# modifying land-use data: empty cells get value 0 (no land-use)
+# negative numbers get value NA (omitted land-use due to no. of farm > 3)
 LU_by_sect_mod <- LU_by_sector %>%
   filter(VUOSI == 2024,
          Source == "pinta-ala (ha) primaarisuojattu") %>%
@@ -44,7 +44,7 @@ LU_by_sect_mod <- LU_by_sector %>%
     	across(`111_Syysvehnä`:`599_Käytössä oleva maatalousmaa`,
       		   ~ tidyr::replace_na(.x, 0)),
 		across(where(is.numeric), ~ replace(.x, .x < 0, NA))
-		   )
+			  )
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -53,7 +53,7 @@ mixed_sect_farms_coefs <- LU_by_sect_mod %>%
 	filter(sector == "mixed") %>%
 	rename(feed_grass = "230_Rehunurmet") %>%
 	rename(land_total = "599_Käytössä oleva maatalousmaa") %>%
-	rename(region = "aluenimi") %>%
+	rename(region = "Aluenimi") %>%
   	mutate(
   		coef_beef = feed_grass / land_total,
   		coef_pork = 1-coef_beef
@@ -126,7 +126,7 @@ LU_by_sect_mod <- LU_by_sect_mod %>%
 
 LU_by_sect_mod <- LU_by_sect_mod %>%
   rename(
-		region = "aluenimi",
+		region = "Aluenimi",
 		barley_malt = "127_Mallasohra",
 		barley_feed = "128_Rehuohra",
 		oats = "141_Kaura",
@@ -140,8 +140,6 @@ LU_by_sect_mod <- LU_by_sect_mod %>%
 		flaxseed = "335_Öljy- ja kuitupellava"
 	) %>%
 	select(-c(Tuotantosuunta_fi, Tuotantohaara_fi))
-
-colnames(LU_by_sect_mod) # ALWAYS CHECK
 
 crop_cols <- c("barley_malt", "barley_feed", "oats", "cereal_mix",
   			   "other_cereals", "peas", "fababean",
@@ -169,13 +167,10 @@ mixed_to_pork <- mixed_base %>%
 	) %>%
 	select(-coef_beef, -coef_pork)
   
-LU_by_sect_mod2 <- LU_by_sect_mod %>%
+LU_long <- LU_by_sect_mod %>%
 	bind_rows(mixed_to_beef,
 			  mixed_to_pork) %>%
-	filter(sector != "mixed")
-							 
-# pivot to long format
-LU_long <- LU_by_sect_mod2 %>%
+	filter(sector != "mixed") %>%
 	pivot_longer(
     	cols = -c(region, sector),
     	names_to = "feed",
@@ -185,7 +180,6 @@ LU_long <- LU_by_sect_mod2 %>%
 LU_by_sect_long <- LU_long %>%
   	group_by(region, sector, feed) %>%
   	summarise(
-#     	across(where(is.numeric), sum, na.rm = TRUE)
 		area = sum(area, na.rm = TRUE)
  	)
 	
@@ -204,7 +198,7 @@ yield_lookup <- tibble::enframe(yield_groups, name = "yield_crop", value = "feed
 LU_by_sect_long <- LU_by_sect_long %>%
   left_join(yield_lookup, by = "feed")
 
-# FINAL data table:
+# final data table:
 # land-use by sector, for all regions and crop products;
 # including the grouping to match with yield data ('feed') and diet data ('cult_group')
 # = type (1) land use, long format with different crops
@@ -233,9 +227,6 @@ LU_by_sect_cult_sums <- LU_by_sect_cult_sums %>%
     values_from = area_grouped
   )
 
-# LU_by_sect_sums %>%
-# 	filter(region == "Koko maa")
-
 saveRDS(LU_by_sect_cult_sums, file = file.path(filePath2, "LU_by_sect_cult_sums.rds"))
 write.csv(LU_by_sect_cult_sums, file.path(filePath2, "LU_by_sect_cult_sums.csv"))
 
@@ -257,18 +248,18 @@ saveRDS(cult_LU_by_sect, file = file.path(filePath2, "cult_LU_by_sect.rds"))
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 LU_by_sect_long_kokomaa <- LU_by_sect_long %>%
-	filter(region == "Koko maa")  %>%
+	filter(region == "Finland")  %>%
   	group_by(sector) %>%
   	summarise(
-    	across(where(is.numeric), sum, na.rm = TRUE)
+    	across(where(is.numeric), \(x) sum(x, na.rm = TRUE))
  	) %>%
 	rename(area_koko_maa = area)
  
 LU_by_sect_long_sums <- LU_by_sect_long %>%
-	filter(region != "Koko maa")  %>%
+	filter(region != "Finland")  %>%
 	group_by(sector) %>%
 	summarise(
-		across(where(is.numeric), sum, na.rm = TRUE)
+    	across(where(is.numeric), \(x) sum(x, na.rm = TRUE))
 	) %>%
 	rename(area_sum = area)
 
@@ -286,17 +277,17 @@ LU_by_sect_long_sums <- LU_by_sect_long_sums  %>%
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 LU_by_sect_area_sums <- LU_by_sect_mod %>%
-  filter(region != "Koko maa") %>%
+  filter(region != "Finland") %>%
   group_by(sector) %>%
   summarise(
-    across(where(is.numeric), sum, na.rm = TRUE)
+    across(where(is.numeric), \(x) sum(x, na.rm = TRUE))
   )	
 
 LU_by_sect_area_kokomaa <- LU_by_sect_mod %>%
-  filter(region == "Koko maa") %>%
+  filter(region == "Finland") %>%
   group_by(sector) %>%
   summarise(
-    across(where(is.numeric), sum, na.rm = TRUE)
+    across(where(is.numeric), \(x) sum(x, na.rm = TRUE))
   )
 
 data.frame(sector = LU_by_sect_area_sums$sector, 

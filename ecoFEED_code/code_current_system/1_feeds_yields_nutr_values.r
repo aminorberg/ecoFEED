@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #
@@ -14,14 +11,7 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 #
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-# Transform crop yield data, feed composition data, and product nutritional value data
-
-# ELY centres
-ELY_centres <- read_xlsx(file.path(filePath1, "ELY_centres.xlsx"))
-saveRDS(ELY_centres, file = file.path(filePath2, "ely_centres.rds"))
-
-# yields
-yields_dm <- read_xlsx(file.path(filePath1, "Yields_DM.xlsx")) %>%
+yields_dm <- read_excel(master_file_path, sheet = "3_1_Feed_yields") %>%
 	pivot_longer(
 		cols = -Region,
 		names_to = c("crop_dm"),
@@ -49,8 +39,7 @@ yields_dm <- read_xlsx(file.path(filePath1, "Yields_DM.xlsx")) %>%
     	))
 
 yields_dm <- yields_dm %>%
-	rename(region = Region) %>%
-	mutate(region = recode(region, "Finland" = "Koko maa"))
+	rename(region = Region)
 
 # using the rapeseed_napus and hempseed yield data for rapeseed meal and hempseed meal
 yields_dm <- yields_dm %>%
@@ -73,9 +62,7 @@ yields_dm <- yields_dm %>%
 # standard feed identifiers (used throughout the analysis)
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-feed_data <- read_xlsx(file.path(filePath1, "Feed_data.xlsx"))
-
-feed_data <- feed_data %>%
+feed_data <- read_excel(master_file_path, sheet = "3_3_Feed_quality") %>%
 	rename(
 		dm_g_per_kg = "DM  g/kg",
 		GE_MJ_per_kg_dm = "GE MJ/kg DM",
@@ -85,7 +72,7 @@ feed_data <- feed_data %>%
 		P_g_per_kg_dm = "P g/kg DM",
 		P_factor = "P factor",
 		N_factor = "N factor",
-		land_use_factor = "Land use"
+		land_use_factor = "Land use factor"
 	) %>%	
 	mutate(
 		feed = case_when(
@@ -127,10 +114,14 @@ feed_data <- feed_data %>%
 # Nutrient densities for final animal products; standardising product names
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-nutritional_values <- read_xlsx(file.path(filePath1, "Nutritional_values.xlsx"))
-colnames(nutritional_values)[1] <- "product"
-
-nutritional_values <- nutritional_values %>%
+nutritional_values <- read_excel(master_file_path, sheet = "2_5_Nutritional_values") %>%
+	rename(
+		product = "Product",
+    	dm_factor = "DM factor",
+    	E_kcal_per_kg_dm = "Energy  kcal/kg DM ",
+    	protein_g_per_kg_dm = "Protein g/kg DM",
+    	P_g_per_kg_dm = "P g/ kg DM"
+	) %>%
 	mutate(product = fct_recode(product,
     	"milk" = "Milk",
     	"beef_meat" = "Beef",
@@ -139,14 +130,6 @@ nutritional_values <- nutritional_values %>%
     	"poultry_meat" = "Poultry",
     	"sheep_meat" = "Sheep"
   	))
-
-nutritional_values <- nutritional_values %>%
-	rename(
-    	dm_factor = "DM factor",
-    	E_kcal_per_kg_dm = "Energy  kcal/kg DM ",
-    	protein_g_per_kg_dm = "Protein g/kg DM",
-    	P_g_per_kg_dm = "P g/ kg DM"
-	)
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 #
@@ -12,10 +9,9 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 #
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-# Fertilisation data; i.e. nutrient inputs in the form of fertilisers applied on fields
+# Nurtients in feeds (N and P)
 
-# renaming
-N_P_input_fert <- read_xlsx(file.path(filePath1, "N_P_input_fert.xlsx"))
+N_P_input_fert <- read_excel(master_file_path, sheet = "3_2_Feed_crop_N_and_P_fertil")
 N_P_inputs <- N_P_input_fert %>%
 	mutate(feed = recode(Crop,
 		Wheat = "wheat",
@@ -74,3 +70,5 @@ N_P_inputs <- N_P_inputs %>%
   )
 
 saveRDS(N_P_inputs, file = file.path(filePath2, "N_P_inputs.rds"))
+
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

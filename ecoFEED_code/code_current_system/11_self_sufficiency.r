@@ -1,10 +1,7 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -12,11 +9,9 @@ source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-# calculating the land and protein self-sufficiency of the farms, regarding animal feeds
-# ie, to what extent the farms could produce the feed they need for their animals,
+# calculating the land and protein self-sufficiency of the farms regarding animal feeds
+# ie, to what extent the farms could produce the feed they need for feeding their animals,
 # in terms of land-are and protein (with their current crop production structure)
-
-sectors <- c("dairy", "beef", "pork", "sheep", "poultry", "eggs")
 
 feed_data <- readRDS(file = file.path(filePath2, "feed_data.rds"))
 
@@ -57,114 +52,82 @@ saveRDS(feed_prod_by_sect_region_sums, file = file.path(filePath2, "feed_prod_by
 # current feed (grass, cereals, annual legumes and oilseed crops, ie cult groups) 
 # production area on livestock farm sectors 
 # divided by the total livestock-sector specific land area required for feed production
-# calculating the land-area required for feed production
 
-for (sect in sectors) {
-	sect_LU <- NA
-	sect_LU <- readRDS(file = paste0(filePath2, "/", sect, "_LU_on_farm.rds")) %>%
-		left_join(cult_diet_groups_lookup, by = "crop")
+LU_on_farm <- readRDS(file = file.path(filePath2, "LU_on_farm.rds")) %>%
+	left_join(cult_diet_groups_lookup, by = c("feed" = "crop"))
 
-	sect_LU_by_cult <- sect_LU %>%
-		group_by(region, cult_group)  %>%
-		summarise(crop_group_area_sums_required = sum(land_use_ha, na.rm = TRUE))
+LU_by_cult_and_region <- LU_on_farm %>%
+	group_by(region, cult_group, sector) %>%
+	summarise(crop_group_area_sums_required = sum(land_use_ha, na.rm = TRUE))
 
-	sect_LU_by_reg <- sect_LU %>%
-		group_by(region)  %>%
-		summarise(area_sums_required = sum(land_use_ha, na.rm = TRUE))
-	
-	land_self_sufficiency <- NA
-	land_self_sufficiency <- feed_prod_by_sect_crop_groups %>%
-		filter(sector == sect) %>%
-		left_join(sect_LU_by_cult, by = c("cult_group", "region")) %>%
-		mutate(
-			area_difference = crop_group_area_sums - crop_group_area_sums_required,
-			area_selfsuff = (crop_group_area_sums / crop_group_area_sums_required) *100
-		)  	
+LU_sufficiency_by_cult_and_region <- 
+feed_prod_by_sect_crop_groups %>%
+	left_join(LU_by_cult_and_region, by = c("cult_group", "region", "sector")) %>%
+	ungroup() %>%
+	mutate(
+		area_difference = crop_group_area_sums - crop_group_area_sums_required,
+		area_selfsuff = (crop_group_area_sums / crop_group_area_sums_required) * 100
+	)  	
 
-	land_self_sufficiency_sums <- NA
-	land_self_sufficiency_sums <- feed_prod_by_sect_region_sums %>%
-		filter(sector == sect) %>%
-		left_join(sect_LU_by_reg, by = "region") %>%
-		mutate(
-			area_difference = area_sums - area_sums_required,
-			area_selfsuff = (area_sums / area_sums_required) *100
-		)  	
+LU_by_region <- LU_on_farm %>%
+	group_by(region, sector) %>%
+	summarise(area_sums_required = sum(land_use_ha, na.rm = TRUE))
 
-	if (sect == "dairy") {
-		self_suff <- land_self_sufficiency_sums	
-	} else {
-		self_suff <- self_suff %>%
-			bind_rows(land_self_sufficiency_sums)	
-	}
-}
+LU_self_sufficiency_by_region <- feed_prod_by_sect_region_sums %>%
+	left_join(LU_by_region, by = c("region", "sector")) %>%
+	ungroup() %>%
+	mutate(
+		area_difference = area_sums - area_sums_required,
+		area_selfsuff = (area_sums / area_sums_required) *100
+	)  	
 
-saveRDS(self_suff, file = file.path(filePath2, "land_self_sufficiency.rds"))
-write.csv(self_suff, file.path(filePath2, "land_self_sufficiency.csv"))
+saveRDS(LU_self_sufficiency_by_region, file = file.path(filePath2, "land_self_sufficiency.rds"))
 
-
-# NOTE: if the self sufficiency is 
-# 	Inf ==> there is no area required for production, ie the diets do not need it
-#	0 ==> there is no area currently for producing the required feed
-#	NA ==> either the requirement (most likely) or the current area used is NA
-#	NaN ==> there is no requirement nor the current area used, ie both == 0
+# NB! if the self sufficiency is 
+	# Inf ==> there is no area required for production, ie the diets do not need it
+	# 0 ==> there is no area currently for producing the required feed
+	# NA ==> either the requirement (most likely) or the current area used is NA
+	# NaN ==> there is no requirement nor the current area used, ie both == 0
 
 # PROTEIN: feed self-sufficiency:
-# Protein production (as feeds) divided by the protein consumption in animal diets;
-# = sector-specific feed-protein production / feed-protein use
+# Protein production (as feeds) divided by the protein consumption in animal diets
 
-current_diet_feed_data <- readRDS(file = file.path(filePath2, "current_diet_feed_data.rds")) %>%
+feed_use <- readRDS(file = file.path(filePath2, "feed_use.rds")) %>%
+	left_join(cult_diet_groups_lookup, by = c("feed" = "crop")) %>%
 	left_join(feed_data, by = c("feed_data_key" = "feed"))
 
-for (sect in sectors) {
+feed_use_by_crop_group <- feed_use %>%
+	group_by(region, cult_group, sector)  %>%
+	summarise(
+		feed_use_required_dm_kg = sum(total_feed_cons_kg, na.rm = TRUE),
+		feed_use_required_protein_kg = sum(total_feed_cons_kg * CP_g_per_kg_dm, na.rm = TRUE) /1000
+	)
 
-	sect_feed_use <- readRDS(file = paste0(filePath2, "/", sect, "_feed_use.rds")) %>%
-		left_join(current_diet_feed_data, by = c("crop" = "feed")) %>%
-		left_join(cult_diet_groups_lookup, by = "crop")
+feed_use_sums <- feed_use %>%
+	group_by(region, sector)  %>%
+	summarise(
+		feed_use_required_dm_kg = sum(total_feed_cons_kg, na.rm = TRUE),
+		feed_use_required_protein_kg = sum(total_feed_cons_kg * CP_g_per_kg_dm, na.rm = TRUE) /1000
+	)
 
-	sect_feed_use_by_crop_group <- sect_feed_use %>%
-		group_by(region, cult_group)  %>%
-		summarise(
-			feed_use_required_dm_kg = sum(total_feed_cons_kg, na.rm = TRUE),
-			feed_use_required_protein_kg = sum(total_feed_cons_kg * CP_g_per_kg_dm, na.rm = TRUE) /1000
-		)
+protein_self_sufficiency <- feed_prod_by_sect_crop_groups %>%
+	left_join(feed_use_by_crop_group, by = c("cult_group", "region", "sector")) %>%
+	mutate(
+		dm_selfsuff = (crop_group_harvest_kg_dm_sums / feed_use_required_dm_kg) *100,
+		dm_difference = crop_group_harvest_kg_dm_sums - feed_use_required_dm_kg,
+		protein_selfsuff = (crop_group_harvest_prot_kg_sums / feed_use_required_protein_kg) *100,
+		protein_difference = crop_group_harvest_prot_kg_sums - feed_use_required_protein_kg
+	)  	
 
-	sect_feed_use_sums <- sect_feed_use %>%
-		group_by(region)  %>%
-		summarise(
-			feed_use_required_dm_kg = sum(total_feed_cons_kg, na.rm = TRUE),
-			feed_use_required_protein_kg = sum(total_feed_cons_kg * CP_g_per_kg_dm, na.rm = TRUE) /1000
-		)
-	
-	protein_self_sufficiency <- NA
-	protein_self_sufficiency <- feed_prod_by_sect_crop_groups %>%
-		filter(sector == sect) %>%
-		left_join(sect_feed_use_by_crop_group, by = c("cult_group", "region")) %>%
-		mutate(
-			dm_selfsuff = (crop_group_harvest_kg_dm_sums / feed_use_required_dm_kg) *100,
-			dm_difference = crop_group_harvest_kg_dm_sums - feed_use_required_dm_kg,
-			protein_selfsuff = (crop_group_harvest_prot_kg_sums / feed_use_required_protein_kg) *100,
-			protein_difference = crop_group_harvest_prot_kg_sums - feed_use_required_protein_kg
-		)  	
+protein_self_sufficiency_sums <- feed_prod_by_sect_region_sums %>%
+	left_join(feed_use_sums, by = c("region", "sector")) %>%
+	mutate(
+		dm_selfsuff = (harvest_kg_dm_sums / feed_use_required_dm_kg) *100,
+		dm_difference = harvest_kg_dm_sums - feed_use_required_dm_kg,
+		protein_selfsuff = (harvest_prot_kg_sums / feed_use_required_protein_kg) *100,
+		protein_difference = harvest_prot_kg_sums - feed_use_required_protein_kg
+	) 
 
-	protein_self_sufficiency_sums <- NA
-	protein_self_sufficiency_sums <- feed_prod_by_sect_region_sums %>%
-		filter(sector == sect) %>%
-		left_join(sect_feed_use_sums, by = "region") %>%
-		mutate(
-			dm_selfsuff = (harvest_kg_dm_sums / feed_use_required_dm_kg) *100,
-			dm_difference = harvest_kg_dm_sums - feed_use_required_dm_kg,
-			protein_selfsuff = (harvest_prot_kg_sums / feed_use_required_protein_kg) *100,
-			protein_difference = harvest_prot_kg_sums - feed_use_required_protein_kg
-		)  	
-	
-	if (sect == "dairy") {
-		prot_self_suff <- protein_self_sufficiency_sums	
-	} else {
-		prot_self_suff <- prot_self_suff %>%
-			bind_rows(protein_self_sufficiency_sums)	
-	}
-}
+saveRDS(protein_self_sufficiency_sums, file = file.path(filePath2, "protein_self_sufficiency.rds"))
 
-saveRDS(prot_self_suff, file = file.path(filePath2, "protein_self_sufficiency.rds"))
-write.csv(prot_self_suff, file.path(filePath2, "protein_self_sufficiency.csv"))
-
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
