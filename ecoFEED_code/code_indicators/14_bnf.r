@@ -1,20 +1,21 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 # Biological N fixation: for clover silage, faba beans and peas 
-# ((BNF:alphaCult *  N (kg/ha) output in harvest /  BNF:NHI) + BNF:betaCult) * BNF:BGN. 
 
-BNF <- read_xlsx(file.path(filePath3, "BNF.xlsx"))
-colnames(BNF) <- c("BNF", "clover_grass", "fababean", "peas")
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-BNF <- BNF %>%
+BNF <- read_excel(master_file_path, sheet = "4_2_Support_BNF") %>%
+	rename(
+    	clover_grass = contains("Clover"),
+    	fababean = contains("Faba"),
+    	peas = contains("Pea"),
+    	silage = contains("Silage")
+    ) %>%
 	pivot_longer(
 		cols = -BNF,
 		names_to = "feed",
@@ -23,7 +24,8 @@ BNF <- BNF %>%
 	pivot_wider(
 		names_from = BNF,
 	values_from = value
-		)
+		) %>%
+	rename(bnf_factor = contains("Factor"))
 
 N_P_in_harvest <- readRDS(file.path(filePath2, "N_P_in_harvest.rds"))
 
@@ -31,14 +33,16 @@ BNF_sectors <- N_P_in_harvest %>%
 	filter(feed %in% BNF$feed)  %>%
 	left_join(BNF, by = "feed") %>%
 	mutate(
-		N_fixed = (alphaCult * N_in_harvest)/(NHI+betaCult) / BGN,
-		N_fixed_per_ha = (alphaCult * N_in_harvest_per_ha)/(NHI+betaCult) / BGN
+		N_fixed = (((alphaCult * N_in_harvest) / NHI) + betaCult) * BGN * bnf_factor
 	) %>%
 	group_by(sector, region) %>%
   	summarise(
-  		BNF_per_region = sum(N_fixed, na.rm = TRUE),
-  		BNF_per_ha = sum(N_fixed_per_ha, na.rm = TRUE)
-  	)
+		area_sums = sum(area_sums, na.rm = TRUE),
+  		BNF_per_region = sum(N_fixed, na.rm = TRUE)
+  	) %>%
+	mutate(
+  		BNF_per_ha = BNF_per_region / area_sums
+	)
 
 saveRDS(BNF_sectors, file.path(filePath2, "BNF_sectors.rds"))
 

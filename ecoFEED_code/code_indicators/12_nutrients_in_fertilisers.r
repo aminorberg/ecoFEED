@@ -1,12 +1,15 @@
 rm(list = ls(all = TRUE)) ; gc()
 
-# specify here the path to the pipeline location
-ecofeed_path <- "/Users/annanorb/Documents/RURALIA/sustAnimal"
-
 # run the script with subpaths and packages specified
-source(file.path(ecofeed_path, "ecoFEED/ecoFEED_code/0_paths_pkgs.r"))
+source(file.path("ecoFEED_code", "0_paths_pkgs.r"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+feed_data <- readRDS(file = file.path(filePath2, "feed_data.rds"))
+
+yield_groups_lookup <- readRDS(file = file.path(filePath2, "yield_groups.rds")) %>%
+	tibble::enframe(name = "crop", value = "feed") %>%	
+	unnest(feed)
 
 # amount of nutrients applied on the fields as fertilisers
 N_P_inputs <- readRDS(file = file.path(filePath2, "N_P_inputs.rds"))
@@ -34,9 +37,26 @@ nutrients_in_ferti <- cult_LU_by_sect %>%
 		P_input_in_fert_region_per_ha = P_input_in_fert_region /cult_area_ha_sum
 	)	
 
-#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
 saveRDS(nutrients_in_ferti, file = file.path(filePath2, "LU_ferti_all_sectors.rds"))
 write.csv(nutrients_in_ferti, file = file.path(filePath2, "LU_ferti_all_sectors.csv"))
+
+#+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+# nutrients removed as harvest (i.e. output as harvest), for all sectors
+N_P_in_harvest <- as_tibble(readRDS(file = file.path(filePath2, "feed_production_by_sect_feeds.rds"))) %>%		
+	left_join(yield_groups_lookup, by = "feed") %>%
+	left_join(feed_data, by = c("crop" = "feed")) %>%
+	mutate(
+		N_in_harvest = harvest_kg_dm_sums * N_factor,
+		P_in_harvest = harvest_kg_dm_sums * P_factor
+	) %>%
+	left_join(cult_LU_by_sect, by = c("sector", "region", "feed")) %>%
+	mutate(
+		N_in_harvest_per_ha = N_in_harvest / area,
+		P_in_harvest_per_ha = P_in_harvest / area
+	)
+
+
+saveRDS(N_P_in_harvest, file.path(filePath2, "N_P_in_harvest.rds"))
 
 #+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
